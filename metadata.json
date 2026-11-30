@@ -1,0 +1,8 @@
+{
+  "name": "Remix أسعار لحظية",
+  "description": "تطبيق احترافي لمتابعة أسعار الذهب في مصر لحظة بلحظة باللغة العربية مع الرسوم البيانية وحاسبة الذهب ولوحة الإدارة",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

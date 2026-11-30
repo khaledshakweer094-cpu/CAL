@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Admin-managed application settings for refresh rate, market feed, local margins, workmanship, spread, visible karats, maintenance screen, live style theme preset, remote app updates, co-admin epoch, and management footer.",
+      "type": "object",
+      "properties": {
+        "refreshIntervalSeconds": { "type": "integer", "description": "Auto-refresh interval in seconds (15..300)" },
+        "dataSource": { "type": "string", "enum": ["AUTO_LIVE", "GOLD_API_IO", "GOLDPRICE_FEED"], "description": "Active market data source mode" },
+        "localMarginPercent": { "type": "number", "description": "Local Egypt market percentage margin adjustment" },
+        "localMarginEgpPerGram": { "type": "number", "description": "Local Egypt market fixed EGP per gram adjustment" },
+        "workmanshipPerGramEgp": { "type": "number", "description": "Default workmanship fee per gram in EGP" },
+        "buySpreadEgp": { "type": "number", "description": "Buy spread per gram in EGP" },
+        "sellSpreadEgp": { "type": "number", "description": "Sell spread per gram in EGP" },
+        "visibleKarats": { "type": "array", "description": "Ordered list of visible price cards (24K, 21K, 18K, 14K, POUND, OUNCE)" },
+        "managementName": { "type": "string", "description": "Footer management label shown in the app" },
+        "autoBackupIntervalHours": { "type": "integer", "description": "Periodic backup cadence in hours (1..168)" },
+        "pricesUnavailable": { "type": "boolean", "description": "When true, displays 'لا يوجد أسعار الآن' maintenance view to all users" },
+        "pricesUnavailableMessage": { "type": "string", "description": "Custom maintenance message shown when pricesUnavailable is true" },
+        "stylePreset": { "type": "string", "enum": ["EMERALD_GOLD", "OBSIDIAN_GOLD", "ROYAL_NAVY", "BURGUNDY_GOLD", "PEARL_LIGHT"], "description": "Active live UI theme preset applied immediately across all users" },
+        "latestAppVersion": { "type": "string", "description": "Latest published application version string" },
+        "appUpdateUrl": { "type": "string", "description": "Optional download URL for application updates" },
+        "appUpdateNotes": { "type": "string", "description": "Release notes shown on the update banner" },
+        "forceAppUpdate": { "type": "boolean", "description": "Whether the published update should be highlighted as required" },
+        "remoteRefreshNonce": { "type": "integer", "description": "Monotonically increasing counter triggering immediate live price refresh on all open apps" },
+        "coAdminEpoch": { "type": "integer", "description": "Co-admin validity epoch; incrementing revokes all prior co-admin passcodes" },
+        "updatedBy": { "type": "string", "description": "Admin UID or 'admin_passcode'" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" }
+      },
+      "required": [
+        "refreshIntervalSeconds",
+        "dataSource",
+        "localMarginPercent",
+        "localMarginEgpPerGram",
+        "workmanshipPerGramEgp",
+        "buySpreadEgp",
+        "sellSpreadEgp",
+        "visibleKarats",
+        "managementName",
+        "autoBackupIntervalHours",
+        "pricesUnavailable",
+        "pricesUnavailableMessage",
+        "stylePreset",
+        "latestAppVersion",
+        "appUpdateUrl",
+        "appUpdateNotes",
+        "forceAppUpdate",
+        "remoteRefreshNonce",
+        "coAdminEpoch",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AppStats": {
+      "title": "AppStats",
+      "description": "Global application install count and real-time active users counter.",
+      "type": "object",
+      "properties": {
+        "totalUsers": { "type": "integer", "description": "Total unique app installations" },
+        "activeUsers": { "type": "integer", "description": "Currently open/active app sessions" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalUsers", "activeUsers", "updatedAt"]
+    },
+    "DevicePresence": {
+      "title": "DevicePresence",
+      "description": "Per-install device registration and foreground active state used in atomic counter transactions.",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string" },
+        "registered": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceId", "registered", "active", "lastSeenAt"]
+    },
+    "AdminPasscode": {
+      "title": "AdminPasscode",
+      "description": "Salted SHA-256 hash entry for an authorized co-admin passcode created by the primary admin.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "active": { "type": "boolean" },
+        "epoch": { "type": "integer" },
+        "addedByLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "active", "epoch", "addedByLabel", "createdAt"]
+    },
+    "AdminAuthProof": {
+      "title": "AdminAuthProof",
+      "description": "Write-only atomic batch verification proof carrying salted SHA-256 admin tokenHash.",
+      "type": "object",
+      "properties": {
+        "tokenHash": { "type": "string" },
+        "nonce": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tokenHash", "nonce", "updatedAt"]
+    },
+    "LatestPrice": {
+      "title": "LatestPrice",
+      "description": "Latest fetched and calculated Egyptian gold prices.",
+      "type": "object",
+      "properties": {
+        "ounceUsd": { "type": "number" },
+        "usdToEgp": { "type": "number" },
+        "ounceEgp": { "type": "number" },
+        "gram24kGlobal": { "type": "number" },
+        "gram24k": { "type": "number" },
+        "gram21k": { "type": "number" },
+        "gram18k": { "type": "number" },
+        "gram14k": { "type": "number" },
+        "pound21k": { "type": "number" },
+        "changeAmount24k": { "type": "number" },
+        "changePercent24k": { "type": "number" },
+        "ounceChangeUsd": { "type": "number" },
+        "ounceChangePercent": { "type": "number" },
+        "sourceName": { "type": "string" },
+        "sourceFetchTimeIso": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ounceUsd",
+        "usdToEgp",
+        "ounceEgp",
+        "gram24kGlobal",
+        "gram24k",
+        "gram21k",
+        "gram18k",
+        "gram14k",
+        "pound21k",
+        "changeAmount24k",
+        "changePercent24k",
+        "ounceChangeUsd",
+        "ounceChangePercent",
+        "sourceName",
+        "sourceFetchTimeIso",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "PriceHistoryEntry": {
+      "title": "PriceHistoryEntry",
+      "description": "Historical price snapshot recorded for charts and auditing.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "ounceUsd": { "type": "number" },
+        "usdToEgp": { "type": "number" },
+        "gram24k": { "type": "number" },
+        "gram21k": { "type": "number" },
+        "gram18k": { "type": "number" },
+        "gram14k": { "type": "number" },
+        "pound21k": { "type": "number" },
+        "sourceName": { "type": "string" },
+        "recordedAtMillis": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ounceUsd",
+        "usdToEgp",
+        "gram24k",
+        "gram21k",
+        "gram18k",
+        "gram14k",
+        "pound21k",
+        "sourceName",
+        "recordedAtMillis",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "PriceBackup": {
+      "title": "PriceBackup",
+      "description": "Periodic or manual backup snapshot of critical market prices and admin configuration.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "backupType": { "type": "string", "enum": ["AUTO", "MANUAL"] },
+        "ounceUsd": { "type": "number" },
+        "usdToEgp": { "type": "number" },
+        "gram24k": { "type": "number" },
+        "gram21k": { "type": "number" },
+        "gram18k": { "type": "number" },
+        "gram14k": { "type": "number" },
+        "pound21k": { "type": "number" },
+        "refreshIntervalSeconds": { "type": "integer" },
+        "dataSource": { "type": "string" },
+        "localMarginPercent": { "type": "number" },
+        "localMarginEgpPerGram": { "type": "number" },
+        "workmanshipPerGramEgp": { "type": "number" },
+        "buySpreadEgp": { "type": "number" },
+        "sellSpreadEgp": { "type": "number" },
+        "managementName": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "label",
+        "backupType",
+        "ounceUsd",
+        "usdToEgp",
+        "gram24k",
+        "gram21k",
+        "gram18k",
+        "gram14k",
+        "pound21k",
+        "refreshIntervalSeconds",
+        "dataSource",
+        "localMarginPercent",
+        "localMarginEgpPerGram",
+        "workmanshipPerGramEgp",
+        "buySpreadEgp",
+        "sellSpreadEgp",
+        "managementName",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Google administrator registry entry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "addedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "addedBy", "createdAt"]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "User-configured target price or percentage change notification rule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "karatCode": { "type": "string", "enum": ["24K", "21K", "18K", "14K", "POUND", "OUNCE"] },
+        "alertType": { "type": "string", "enum": ["TARGET_PRICE", "PERCENT_CHANGE"] },
+        "direction": { "type": "string", "enum": ["ABOVE", "BELOW", "BOTH"] },
+        "thresholdValue": { "type": "number" },
+        "baselinePrice": { "type": "number" },
+        "enabled": { "type": "boolean" },
+        "triggered": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "karatCode",
+        "alertType",
+        "direction",
+        "thresholdValue",
+        "baselinePrice",
+        "enabled",
+        "triggered",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global application configuration document (settings), publicly readable via get for instant live updates, writable only by verified admins."
+    },
+    "/app_stats/{statsId}": {
+      "schema": { "$ref": "#/entities/AppStats" },
+      "description": "Global user installation & live active counter (global), publicly readable via get, updated via bounded atomic presence transactions."
+    },
+    "/device_presence/{deviceId}": {
+      "schema": { "$ref": "#/entities/DevicePresence" },
+      "description": "Per-install device registration & foreground active presence state."
+    },
+    "/admin_passcodes/{passHash}": {
+      "schema": { "$ref": "#/entities/AdminPasscode" },
+      "description": "Salted SHA-256 hashes of co-admin passcodes managed exclusively by the primary admin."
+    },
+    "/admin_auth_proof/{proofId}": {
+      "schema": { "$ref": "#/entities/AdminAuthProof" },
+      "description": "Write-only atomic batch proof document (latest), never readable by clients."
+    },
+    "/latest_prices/{docId}": {
+      "schema": { "$ref": "#/entities/LatestPrice" },
+      "description": "Latest synchronized gold price snapshot (current)."
+    },
+    "/price_history/{entryId}": {
+      "schema": { "$ref": "#/entities/PriceHistoryEntry" },
+      "description": "Official admin-synced price history log."
+    },
+    "/price_backups/{backupId}": {
+      "schema": { "$ref": "#/entities/PriceBackup" },
+      "description": "Periodic and manual backups of market snapshots and app configuration, restricted to admins."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Google Admin role registry."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PriceAlert" },
+      "description": "User-owned price alert rules."
+    },
+    "/users/{userId}/price_history/{entryId}": {
+      "schema": { "$ref": "#/entities/PriceHistoryEntry" },
+      "description": "User-scoped synced price history ticks for personal chart history."
+    }
+  }
+}

@@ -1,0 +1,618 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDeviceId(id) {
+      return id is string && id.size() >= 8 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPassHash(hash) {
+      return hash is string && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+          request.auth.token.email == 'khaledshakweer094@gmail.com' &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function primaryAdminHash() {
+      return '1d057dc08c0e1177ae44ebb4d02e681a3092328d1da2a01af34092930f35a824';
+    }
+
+    function isPrimaryAdminHash(hash) {
+      return isValidPassHash(hash) && hash == primaryAdminHash();
+    }
+
+    function isActiveCoAdminHash(hash, checkEpoch) {
+      return isValidPassHash(hash) &&
+        exists(/databases/$(database)/documents/admin_passcodes/$(hash)) &&
+        get(/databases/$(database)/documents/admin_passcodes/$(hash)).data.active == true &&
+        (
+          !checkEpoch ||
+          !exists(/databases/$(database)/documents/app_config/settings) ||
+          get(/databases/$(database)/documents/admin_passcodes/$(hash)).data.epoch >=
+            get(/databases/$(database)/documents/app_config/settings).data.coAdminEpoch
+        );
+    }
+
+    function isValidAdminToken(hash, checkEpoch) {
+      return isPrimaryAdminHash(hash) || isActiveCoAdminHash(hash, checkEpoch);
+    }
+
+    function hasValidPrimaryBatchProof() {
+      return existsAfter(/databases/$(database)/documents/admin_auth_proof/latest) &&
+        getAfter(/databases/$(database)/documents/admin_auth_proof/latest).data.updatedAt == request.time &&
+        isPrimaryAdminHash(getAfter(/databases/$(database)/documents/admin_auth_proof/latest).data.tokenHash);
+    }
+
+    function hasValidBatchAdminProof(checkEpoch) {
+      return existsAfter(/databases/$(database)/documents/admin_auth_proof/latest) &&
+        getAfter(/databases/$(database)/documents/admin_auth_proof/latest).data.updatedAt == request.time &&
+        isValidAdminToken(
+          getAfter(/databases/$(database)/documents/admin_auth_proof/latest).data.tokenHash,
+          checkEpoch
+        );
+    }
+
+    function isValidAuthProof(data) {
+      return data.keys().hasAll(['tokenHash', 'nonce', 'updatedAt']) &&
+        data.keys().hasOnly(['tokenHash', 'nonce', 'updatedAt']) &&
+        isValidPassHash(data.tokenHash) &&
+        data.nonce is string &&
+        data.nonce.size() >= 8 &&
+        data.nonce.size() <= 64 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAdminPasscodeCreate(data) {
+      return data.keys().hasAll(['label', 'active', 'epoch', 'addedByLabel', 'createdAt']) &&
+        data.keys().hasOnly(['label', 'active', 'epoch', 'addedByLabel', 'createdAt']) &&
+        data.label is string && data.label.size() >= 2 && data.label.size() <= 60 &&
+        data.active is bool && data.active == true &&
+        data.epoch is int && data.epoch >= 1 &&
+        data.addedByLabel is string && data.addedByLabel.size() >= 1 && data.addedByLabel.size() <= 60 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll([
+          'refreshIntervalSeconds',
+          'dataSource',
+          'localMarginPercent',
+          'localMarginEgpPerGram',
+          'workmanshipPerGramEgp',
+          'buySpreadEgp',
+          'sellSpreadEgp',
+          'visibleKarats',
+          'managementName',
+          'autoBackupIntervalHours',
+          'pricesUnavailable',
+          'pricesUnavailableMessage',
+          'stylePreset',
+          'latestAppVersion',
+          'appUpdateUrl',
+          'appUpdateNotes',
+          'forceAppUpdate',
+          'remoteRefreshNonce',
+          'coAdminEpoch',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'refreshIntervalSeconds',
+          'dataSource',
+          'localMarginPercent',
+          'localMarginEgpPerGram',
+          'workmanshipPerGramEgp',
+          'buySpreadEgp',
+          'sellSpreadEgp',
+          'visibleKarats',
+          'managementName',
+          'autoBackupIntervalHours',
+          'pricesUnavailable',
+          'pricesUnavailableMessage',
+          'stylePreset',
+          'latestAppVersion',
+          'appUpdateUrl',
+          'appUpdateNotes',
+          'forceAppUpdate',
+          'remoteRefreshNonce',
+          'coAdminEpoch',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.refreshIntervalSeconds is int &&
+        data.refreshIntervalSeconds >= 15 &&
+        data.refreshIntervalSeconds <= 300 &&
+        data.dataSource in ['AUTO_LIVE', 'GOLD_API_IO', 'GOLDPRICE_FEED'] &&
+        data.localMarginPercent is number &&
+        data.localMarginPercent >= -20 &&
+        data.localMarginPercent <= 50 &&
+        data.localMarginEgpPerGram is number &&
+        data.localMarginEgpPerGram >= -2000 &&
+        data.localMarginEgpPerGram <= 5000 &&
+        data.workmanshipPerGramEgp is number &&
+        data.workmanshipPerGramEgp >= 0 &&
+        data.workmanshipPerGramEgp <= 2000 &&
+        data.buySpreadEgp is number &&
+        data.buySpreadEgp >= 0 &&
+        data.buySpreadEgp <= 1000 &&
+        data.sellSpreadEgp is number &&
+        data.sellSpreadEgp >= 0 &&
+        data.sellSpreadEgp <= 1000 &&
+        data.visibleKarats is list &&
+        data.visibleKarats.size() <= 6 &&
+        data.visibleKarats.hasOnly(['24K', '21K', '18K', '14K', 'POUND', 'OUNCE']) &&
+        data.managementName is string &&
+        data.managementName.size() >= 1 &&
+        data.managementName.size() <= 100 &&
+        data.autoBackupIntervalHours is int &&
+        data.autoBackupIntervalHours >= 1 &&
+        data.autoBackupIntervalHours <= 168 &&
+        data.pricesUnavailable is bool &&
+        data.pricesUnavailableMessage is string &&
+        data.pricesUnavailableMessage.size() >= 1 &&
+        data.pricesUnavailableMessage.size() <= 200 &&
+        data.stylePreset in ['EMERALD_GOLD', 'OBSIDIAN_GOLD', 'ROYAL_NAVY', 'BURGUNDY_GOLD', 'PEARL_LIGHT'] &&
+        data.latestAppVersion is string &&
+        data.latestAppVersion.size() >= 1 &&
+        data.latestAppVersion.size() <= 30 &&
+        data.appUpdateUrl is string &&
+        data.appUpdateUrl.size() <= 300 &&
+        (
+          data.appUpdateUrl == '' ||
+          (
+            data.appUpdateUrl.matches('^https://[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+(:[0-9]{1,5})?(/.*)?$') &&
+            !data.appUpdateUrl.matches('^https://[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+(:[0-9]{1,5})?(/.*)?$')
+          )
+        ) &&
+        data.appUpdateNotes is string &&
+        data.appUpdateNotes.size() <= 400 &&
+        data.forceAppUpdate is bool &&
+        data.remoteRefreshNonce is int &&
+        data.remoteRefreshNonce >= 0 &&
+        data.coAdminEpoch is int &&
+        data.coAdminEpoch >= 1 &&
+        data.updatedBy is string &&
+        (
+          (isSignedIn() && data.updatedBy == request.auth.uid) ||
+          (!isSignedIn() && data.updatedBy == 'admin_passcode')
+        ) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidAppStats(data) {
+      return data.keys().hasAll(['totalUsers', 'activeUsers', 'updatedAt']) &&
+        data.keys().hasOnly(['totalUsers', 'activeUsers', 'updatedAt']) &&
+        data.totalUsers is int && data.totalUsers >= 1 &&
+        data.activeUsers is int && data.activeUsers >= 0 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDevicePresence(data, deviceId) {
+      return data.keys().hasAll(['deviceId', 'registered', 'active', 'lastSeenAt']) &&
+        data.keys().hasOnly(['deviceId', 'registered', 'active', 'lastSeenAt']) &&
+        data.deviceId is string && data.deviceId == deviceId &&
+        data.registered is bool && data.registered == true &&
+        data.active is bool &&
+        data.lastSeenAt is timestamp && data.lastSeenAt <= request.time;
+    }
+
+    function isValidLatestPrice(data) {
+      return data.keys().hasAll([
+          'ounceUsd',
+          'usdToEgp',
+          'ounceEgp',
+          'gram24kGlobal',
+          'gram24k',
+          'gram21k',
+          'gram18k',
+          'gram14k',
+          'pound21k',
+          'changeAmount24k',
+          'changePercent24k',
+          'ounceChangeUsd',
+          'ounceChangePercent',
+          'sourceName',
+          'sourceFetchTimeIso',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ounceUsd',
+          'usdToEgp',
+          'ounceEgp',
+          'gram24kGlobal',
+          'gram24k',
+          'gram21k',
+          'gram18k',
+          'gram14k',
+          'pound21k',
+          'changeAmount24k',
+          'changePercent24k',
+          'ounceChangeUsd',
+          'ounceChangePercent',
+          'sourceName',
+          'sourceFetchTimeIso',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.ounceUsd is number && data.ounceUsd > 0 &&
+        data.usdToEgp is number && data.usdToEgp > 0 &&
+        data.ounceEgp is number && data.ounceEgp > 0 &&
+        data.gram24kGlobal is number && data.gram24kGlobal > 0 &&
+        data.gram24k is number && data.gram24k > 0 &&
+        data.gram21k is number && data.gram21k > 0 &&
+        data.gram18k is number && data.gram18k > 0 &&
+        data.gram14k is number && data.gram14k > 0 &&
+        data.pound21k is number && data.pound21k > 0 &&
+        data.changeAmount24k is number &&
+        data.changePercent24k is number &&
+        data.ounceChangeUsd is number &&
+        data.ounceChangePercent is number &&
+        data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 100 &&
+        data.sourceFetchTimeIso is string && data.sourceFetchTimeIso.size() >= 1 && data.sourceFetchTimeIso.size() <= 60 &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPriceHistory(data) {
+      return data.keys().hasAll([
+          'ounceUsd',
+          'usdToEgp',
+          'gram24k',
+          'gram21k',
+          'gram18k',
+          'gram14k',
+          'pound21k',
+          'sourceName',
+          'recordedAtMillis',
+          'createdBy',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ounceUsd',
+          'usdToEgp',
+          'gram24k',
+          'gram21k',
+          'gram18k',
+          'gram14k',
+          'pound21k',
+          'sourceName',
+          'recordedAtMillis',
+          'createdBy',
+          'createdAt'
+        ]) &&
+        data.ounceUsd is number && data.ounceUsd > 0 &&
+        data.usdToEgp is number && data.usdToEgp > 0 &&
+        data.gram24k is number && data.gram24k > 0 &&
+        data.gram21k is number && data.gram21k > 0 &&
+        data.gram18k is number && data.gram18k > 0 &&
+        data.gram14k is number && data.gram14k > 0 &&
+        data.pound21k is number && data.pound21k > 0 &&
+        data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 100 &&
+        data.recordedAtMillis is int && data.recordedAtMillis > 0 &&
+        data.createdBy is string && data.createdBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidUserPriceHistory(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'ounceUsd',
+          'usdToEgp',
+          'gram24k',
+          'gram21k',
+          'gram18k',
+          'gram14k',
+          'pound21k',
+          'sourceName',
+          'recordedAtMillis',
+          'createdBy',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'ounceUsd',
+          'usdToEgp',
+          'gram24k',
+          'gram21k',
+          'gram18k',
+          'gram14k',
+          'pound21k',
+          'sourceName',
+          'recordedAtMillis',
+          'createdBy',
+          'createdAt'
+        ]) &&
+        data.userId is string && data.userId == userId &&
+        data.ounceUsd is number && data.ounceUsd > 0 &&
+        data.usdToEgp is number && data.usdToEgp > 0 &&
+        data.gram24k is number && data.gram24k > 0 &&
+        data.gram21k is number && data.gram21k > 0 &&
+        data.gram18k is number && data.gram18k > 0 &&
+        data.gram14k is number && data.gram14k > 0 &&
+        data.pound21k is number && data.pound21k > 0 &&
+        data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 100 &&
+        data.recordedAtMillis is int && data.recordedAtMillis > 0 &&
+        data.createdBy is string && data.createdBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPriceBackup(data) {
+      return data.keys().hasAll([
+          'label',
+          'backupType',
+          'ounceUsd',
+          'usdToEgp',
+          'gram24k',
+          'gram21k',
+          'gram18k',
+          'gram14k',
+          'pound21k',
+          'refreshIntervalSeconds',
+          'dataSource',
+          'localMarginPercent',
+          'localMarginEgpPerGram',
+          'workmanshipPerGramEgp',
+          'buySpreadEgp',
+          'sellSpreadEgp',
+          'managementName',
+          'createdBy',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'label',
+          'backupType',
+          'ounceUsd',
+          'usdToEgp',
+          'gram24k',
+          'gram21k',
+          'gram18k',
+          'gram14k',
+          'pound21k',
+          'refreshIntervalSeconds',
+          'dataSource',
+          'localMarginPercent',
+          'localMarginEgpPerGram',
+          'workmanshipPerGramEgp',
+          'buySpreadEgp',
+          'sellSpreadEgp',
+          'managementName',
+          'createdBy',
+          'createdAt'
+        ]) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 100 &&
+        data.backupType in ['AUTO', 'MANUAL'] &&
+        data.ounceUsd is number && data.ounceUsd > 0 &&
+        data.usdToEgp is number && data.usdToEgp > 0 &&
+        data.gram24k is number && data.gram24k > 0 &&
+        data.gram21k is number && data.gram21k > 0 &&
+        data.gram18k is number && data.gram18k > 0 &&
+        data.gram14k is number && data.gram14k > 0 &&
+        data.pound21k is number && data.pound21k > 0 &&
+        data.refreshIntervalSeconds is int && data.refreshIntervalSeconds >= 15 && data.refreshIntervalSeconds <= 300 &&
+        data.dataSource in ['AUTO_LIVE', 'GOLD_API_IO', 'GOLDPRICE_FEED'] &&
+        data.localMarginPercent is number &&
+        data.localMarginEgpPerGram is number &&
+        data.workmanshipPerGramEgp is number && data.workmanshipPerGramEgp >= 0 &&
+        data.buySpreadEgp is number && data.buySpreadEgp >= 0 &&
+        data.sellSpreadEgp is number && data.sellSpreadEgp >= 0 &&
+        data.managementName is string && data.managementName.size() >= 1 && data.managementName.size() <= 100 &&
+        data.createdBy is string && data.createdBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAdminUser(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'addedBy', 'createdAt']) &&
+        data.uid is string && data.uid == adminId && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.addedBy is string && data.addedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPriceAlert(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'karatCode',
+          'alertType',
+          'direction',
+          'thresholdValue',
+          'baselinePrice',
+          'enabled',
+          'triggered',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'karatCode',
+          'alertType',
+          'direction',
+          'thresholdValue',
+          'baselinePrice',
+          'enabled',
+          'triggered',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == userId &&
+        data.karatCode in ['24K', '21K', '18K', '14K', 'POUND', 'OUNCE'] &&
+        data.alertType in ['TARGET_PRICE', 'PERCENT_CHANGE'] &&
+        data.direction in ['ABOVE', 'BELOW', 'BOTH'] &&
+        data.thresholdValue is number && data.thresholdValue > 0 &&
+        data.baselinePrice is number && data.baselinePrice >= 0 &&
+        data.enabled is bool &&
+        data.triggered is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /app_config/{configId} {
+      allow get: if configId == 'settings';
+      allow list: if false;
+      allow create: if configId == 'settings' &&
+        (isAdmin() || hasValidBatchAdminProof(true)) &&
+        isValidAppConfig(incoming()) &&
+        (incoming().coAdminEpoch == 1 || isAdmin() || hasValidPrimaryBatchProof());
+      allow update: if configId == 'settings' &&
+        (isAdmin() || hasValidBatchAdminProof(true)) &&
+        isValidAppConfig(incoming()) &&
+        (
+          incoming().coAdminEpoch == existing().coAdminEpoch ||
+          isAdmin() ||
+          hasValidPrimaryBatchProof()
+        );
+      allow delete: if false;
+    }
+
+    match /admin_auth_proof/{proofId} {
+      allow read: if false;
+      allow create, update: if proofId == 'latest' &&
+        isValidAuthProof(incoming()) &&
+        isValidAdminToken(incoming().tokenHash, true);
+      allow delete: if false;
+    }
+
+    match /admin_passcodes/{passHash} {
+      allow get: if isValidPassHash(passHash);
+      allow list: if isAdmin();
+      allow create: if isValidPassHash(passHash) &&
+        passHash != primaryAdminHash() &&
+        (isAdmin() || hasValidPrimaryBatchProof()) &&
+        isValidAdminPasscodeCreate(incoming());
+      allow update: if isValidPassHash(passHash) &&
+        passHash != primaryAdminHash() &&
+        (isAdmin() || hasValidPrimaryBatchProof()) &&
+        (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['active']) && incoming().active is bool) ||
+          isValidAdminPasscodeCreate(incoming())
+        );
+      allow delete: if isAdmin() && isValidPassHash(passHash);
+    }
+
+    match /app_stats/{statsId} {
+      allow get: if statsId == 'global';
+      allow list: if false;
+      allow create: if statsId == 'global' &&
+        isValidAppStats(incoming()) &&
+        incoming().totalUsers == 1 &&
+        incoming().activeUsers >= 0 &&
+        incoming().activeUsers <= 1;
+      allow update: if statsId == 'global' &&
+        isValidAppStats(incoming()) &&
+        incoming().totalUsers >= existing().totalUsers &&
+        incoming().totalUsers <= existing().totalUsers + 1 &&
+        incoming().activeUsers >= 0 &&
+        incoming().activeUsers >= existing().activeUsers - 1 &&
+        incoming().activeUsers <= existing().activeUsers + 1;
+      allow delete: if false;
+    }
+
+    match /device_presence/{deviceId} {
+      allow get: if isValidDeviceId(deviceId);
+      allow list: if false;
+      allow create: if isValidDeviceId(deviceId) &&
+        isValidDevicePresence(incoming(), deviceId) &&
+        existsAfter(/databases/$(database)/documents/app_stats/global);
+      allow update: if isValidDeviceId(deviceId) &&
+        isValidDevicePresence(incoming(), deviceId) &&
+        incoming().deviceId == existing().deviceId &&
+        existsAfter(/databases/$(database)/documents/app_stats/global);
+      allow delete: if false;
+    }
+
+    match /latest_prices/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(docId) && isValidLatestPrice(incoming());
+      allow update: if isAdmin() && isValidId(docId) && isValidLatestPrice(incoming());
+      allow delete: if false;
+    }
+
+    match /price_history/{entryId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(entryId) && isValidPriceHistory(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    match /price_backups/{backupId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(backupId) && isValidPriceBackup(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(backupId);
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming(), adminId);
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /alerts/{alertId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(alertId) && isValidPriceAlert(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(alertId) &&
+          isValidPriceAlert(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'karatCode',
+            'alertType',
+            'direction',
+            'thresholdValue',
+            'baselinePrice',
+            'enabled',
+            'triggered',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(alertId);
+      }
+
+      match /price_history/{entryId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(entryId) && isValidUserPriceHistory(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+    }
+  }
+}
